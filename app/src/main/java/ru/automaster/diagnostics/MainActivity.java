@@ -102,7 +102,9 @@ public class MainActivity extends Activity {
             addCard("Коды неисправностей · Mode 03",demo?"Демонстрационные примеры":"Данные последнего чтения ЭБУ");
             if(dtcs.isEmpty()) addCard("Ошибок нет","Список пуст.");
             for(String code:new ArrayList<>(dtcs)) addCard(code,descriptions.containsKey(code)?descriptions.get(code):"Описание отсутствует в локальном справочнике");
-            body.addView(button("Считать ошибки",()->runObd("03",r->{dtcs.clear();dtcs.addAll(decodeDtcs(r));render();})));
+            body.addView(button("Считать сохранённые ошибки",()->runObd("03",r->{dtcs.clear();dtcs.addAll(decodeDtcs(r,3));render();})));
+            body.addView(button("Считать ожидающие ошибки",()->runObd("07",r->{dtcs.clear();dtcs.addAll(decodeDtcs(r,7));render();})));
+            body.addView(button("Считать постоянные ошибки",()->runObd("0A",r->{dtcs.clear();dtcs.addAll(decodeDtcs(r,10));render();})));
             body.addView(button("Очистить ошибки",()->new AlertDialog.Builder(this).setTitle("Подтверждение")
                 .setMessage("Команда 04 удаляет диагностические коды из ЭБУ. Продолжить?")
                 .setNegativeButton("Отмена",null).setPositiveButton("Очистить",(d,w)->runObd("04",r->{dtcs.clear();render();})).show()));
@@ -192,7 +194,10 @@ public class MainActivity extends Activity {
         }
     }
     private List<String> decodeDtcs(String response) {
-        return ObdParser.dtcs(response);
+        return decodeDtcs(response,3);
+    }
+    private List<String> decodeDtcs(String response,int mode) {
+        return ObdParser.dtcs(response,mode);
     }
     private void message(String s){new AlertDialog.Builder(this).setMessage(s).setPositiveButton("OK",null).show();}
     @Override protected void onDestroy(){super.onDestroy();try{if(socket!=null)socket.close();}catch(Exception ignored){}io.shutdownNow();}
