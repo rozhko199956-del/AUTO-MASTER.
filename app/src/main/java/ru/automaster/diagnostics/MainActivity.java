@@ -23,6 +23,7 @@ public class MainActivity extends Activity {
     private LinearLayout body, tabs;
     private TextView status, adapterStatus;
     private boolean demo = true;
+    private String adapterDescription = "Не определён";
     private String current = "Обзор";
     private final List<String> dtcs = new ArrayList<>(Arrays.asList("P0301", "P0171"));
     private final Map<String,String> descriptions = new LinkedHashMap<>();
@@ -41,7 +42,14 @@ public class MainActivity extends Activity {
         values.put("Обороты двигателя","842 об/мин");
         values.put("Температура ОЖ","91 °C");
         values.put("Скорость","0 км/ч");
+        values.put("Расчётная нагрузка","18.0 %");
         values.put("Положение дросселя","3.1 %");
+        values.put("Давление во впуске","32 кПа");
+        values.put("Температура воздуха на впуске","28 °C");
+        values.put("Расход воздуха","2.84 г/с");
+        values.put("Краткосрочная коррекция топлива","-1.6 %");
+        values.put("Долгосрочная коррекция топлива","3.1 %");
+        values.put("Уровень топлива","64.0 %");
         values.put("Напряжение ЭБУ","14.2 В");
         render();
     }
@@ -82,7 +90,7 @@ public class MainActivity extends Activity {
 
         if(current.equals("Обзор")) {
             addCard("LADA Granta","Профиль АвтоВАЗ · год и ЭБУ требуют уточнения");
-            adapterStatus=text(socket!=null&&socket.isConnected()?"Адаптер подключён":"Адаптер не подключён",14,Color.WHITE,true);
+            adapterStatus=text(socket!=null&&socket.isConnected()?"Адаптер подключён · "+adapterDescription:"Адаптер не подключён",14,Color.WHITE,true);
             body.addView(adapterStatus);
             body.addView(button("Найти сопряжённые ELM327",this::listDevices));
             body.addView(button("Сканировать автомобиль",this::scan));
@@ -99,7 +107,7 @@ public class MainActivity extends Activity {
                 .setMessage("Команда 04 удаляет диагностические коды из ЭБУ. Продолжить?")
                 .setNegativeButton("Отмена",null).setPositiveButton("Очистить",(d,w)->runObd("04",r->{dtcs.clear();render();})).show()));
         } else if(current.equals("Параметры")) {
-            addCard("Параметры двигателя · Mode 01","Фактический набор зависит от ЭБУ");
+            addCard("Параметры двигателя · Mode 01","Показываются только стандартные OBD-II PID, поддерживаемые ЭБУ.");
             for(String k:values.keySet()) addCard(k,values.get(k));
             body.addView(button("Обновить параметры",this::readLive));
         } else {
@@ -128,8 +136,10 @@ public class MainActivity extends Activity {
         io.execute(()->{
             try {
                 BluetoothSocket s=device.createRfcommSocketToServiceRecord(SPP); s.connect(); socket=s;
-                for(String cmd:new String[]{"ATZ","ATE0","ATL0","ATS0","ATH0","ATSP0"}) command(cmd);
-                runOnUiThread(()->{demo=false;message("Подключён: "+device.getName());render();});
+                for(String cmd:new String[]{"ATZ","ATE0","ATL0","ATS0","ATH0","ATAT1","ATST32","ATSP0"}) command(cmd);
+                String adapterInfo = command("ATI").trim();
+                String protocol = command("ATDPN").trim();
+                runOnUiThread(()->{demo=false;adapterDescription=adapterInfo+" · протокол "+protocol;message("Подключён: "+device.getName()+"\n"+adapterDescription);render();});
             } catch(Exception e){runOnUiThread(()->message("Ошибка подключения: "+e.getMessage()));}
         });
     }
@@ -155,37 +165,34 @@ public class MainActivity extends Activity {
         io.execute(()->{
             try {
                 Map<String,String> next=new LinkedHashMap<>();
-                next.put("Обороты двигателя",pid("010C",0x0C));
-                next.put("Температура ОЖ",pid("0105",0x05));
-                next.put("Скорость",pid("010D",0x0D));
-                next.put("Положение дросселя",pid("0111",0x11));
-                next.put("Напряжение ЭБУ",pid("0142",0x42));
+                next.put("Статус MIL и число DTC",safePid("0101",0x01,4));
+                next.put("Расчётная нагрузка",safePid("0104",0x04,1));
+                next.put("Температура ОЖ",safePid("0105",0x05,1));
+                next.put("Краткосрочная коррекция топлива",safePid("0106",0x06,1));
+                next.put("Долгосрочная коррекция топлива",safePid("0107",0x07,1));
+                next.put("Давление во впуске",safePid("010B",0x0B,1));
+                next.put("Обороты двигателя",safePid("010C",0x0C,2));
+                next.put("Скорость",safePid("010D",0x0D,1));
+                next.put("Температура воздуха на впуске",safePid("010F",0x0F,1));
+                next.put("Расход воздуха",safePid("0110",0x10,2));
+                next.put("Положение дросселя",safePid("0111",0x11,1));
+                next.put("Время работы двигателя",safePid("011F",0x1F,2));
+                next.put("Уровень топлива",safePid("012F",0x2F,1));
+                next.put("Напряжение ЭБУ",safePid("0142",0x42,2));
                 runOnUiThread(()->{values.clear();values.putAll(next);render();});
             }catch(Exception e){runOnUiThread(()->message("Ошибка чтения PID: "+e.getMessage()));}
         });
     }
-    private String pid(String cmd,int id)throws Exception{
-        String raw=command(cmd).replaceAll("[^0-9A-Fa-f]","").toUpperCase(Locale.ROOT);
-        int pos=raw.indexOf(String.format(Locale.ROOT,"41%02X",id));
-        if(pos<0)throw new IOException("ЭБУ не поддержал PID "+cmd);
-        String data=raw.substring(pos+4);
-        int a=Integer.parseInt(data.substring(0,2),16), b=data.length()>=4?Integer.parseInt(data.substring(2,4),16):0;
-        switch(id){
-            case 0x0C:return (((a*256)+b)/4)+" об/мин";
-            case 0x05:return (a-40)+" °C";
-            case 0x0D:return a+" км/ч";
-            case 0x11:return (Math.round(a*1000f/255f)/10f)+" %";
-            case 0x42:return (Math.round(((a*256+b)/1000f)*100f)/100f)+" В";
-        } return "—";
+    private String safePid(String command,int pid,int length) {
+        try {
+            int[] data=ObdParser.pidData(this.command(command),1,pid,length);
+            return ObdParser.formatPid(pid,data);
+        } catch(Exception e) {
+            return "Не поддерживается / нет ответа";
+        }
     }
     private List<String> decodeDtcs(String response) {
-        List<String> out=new ArrayList<>();String hex=response.replaceAll("[^0-9A-Fa-f]","").toUpperCase(Locale.ROOT);
-        int start=hex.indexOf("43"); if(start>=0)hex=hex.substring(start+2);
-        String[] family={"P","C","B","U"};
-        for(int i=0;i+4<=hex.length();i+=4){String pair=hex.substring(i,i+4);if(pair.equals("0000"))continue;
-            int a=Integer.parseInt(pair.substring(0,2),16),b=Integer.parseInt(pair.substring(2,4),16);
-            String code=family[(a>>6)&3]+((a>>4)&3)+Integer.toHexString(a&15).toUpperCase(Locale.ROOT)+Integer.toHexString((b>>4)&15).toUpperCase(Locale.ROOT)+Integer.toHexString(b&15).toUpperCase(Locale.ROOT);out.add(code);}
-        return out;
+        return ObdParser.dtcs(response);
     }
     private void message(String s){new AlertDialog.Builder(this).setMessage(s).setPositiveButton("OK",null).show();}
     @Override protected void onDestroy(){super.onDestroy();try{if(socket!=null)socket.close();}catch(Exception ignored){}io.shutdownNow();}
