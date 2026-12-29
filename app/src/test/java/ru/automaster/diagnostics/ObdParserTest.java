@@ -12,7 +12,7 @@ public class ObdParserTest {
         assertTrue(ObdParser.dtcs("43 00 00 00 00").isEmpty());
     }
     @Test public void parsesRpm() {
-        int[] d = ObdParser.pidData("SEARCHING... 7E8 04 41 0C 1A F8", 1, 0x0C, 2);
+        int[] d = ObdParser.pidData("SEARCHING... 410C1AF8", 1, 0x0C, 2);
         assertEquals("1726 об/мин", ObdParser.formatPid(0x0C, d));
     }
     @Test public void parsesCoolantTemperature() {
