@@ -50,11 +50,16 @@ public final class ObdParser {
     }
 
     public static List<String> dtcs(String response) {
+        return dtcs(response, 0x03);
+    }
+
+    public static List<String> dtcs(String response, int mode) {
         List<Integer> bytes = responseBytes(response);
         Set<String> result = new LinkedHashSet<>();
         int start = -1;
+        int marker = mode + 0x40;
         for (int i = 0; i < bytes.size(); i++) {
-            if (bytes.get(i) == 0x43) { start = i + 1; break; }
+            if (bytes.get(i) == marker) { start = i + 1; break; }
         }
         if (start < 0) return new ArrayList<>();
         for (int i = start; i + 1 < bytes.size(); i += 2) {
