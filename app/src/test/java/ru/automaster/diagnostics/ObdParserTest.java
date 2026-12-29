@@ -8,6 +8,9 @@ public class ObdParserTest {
     @Test public void decodesPowertrainAndChassisCodes() {
         assertEquals(Arrays.asList("P0133", "C1234"), ObdParser.dtcs("43 01 33 52 34 00 00"));
     }
+    @Test public void decodesPendingTroubleCodes() {
+        assertEquals(Arrays.asList("P0133"), ObdParser.dtcs("47 01 33 00 00", 0x07));
+    }
     @Test public void ignoresEmptyDtcSlots() {
         assertTrue(ObdParser.dtcs("43 00 00 00 00").isEmpty());
     }
