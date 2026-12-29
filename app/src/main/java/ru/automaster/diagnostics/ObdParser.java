@@ -27,9 +27,12 @@ public final class ObdParser {
                 .replace("CAN ERROR", "")
                 .replace("STOPPED", "")
                 .replace("OK", "")
-                .replace(">", " ");
-        Matcher m = BYTE.matcher(cleaned);
-        while (m.find()) out.add(Integer.parseInt(m.group(), 16));
+                .replace(">", "")
+                .replaceAll("[^0-9A-F]", "");
+        // ATS0 may remove all spaces, so decode the compact byte stream in pairs.
+        for (int i = 0; i + 1 < cleaned.length(); i += 2) {
+            out.add(Integer.parseInt(cleaned.substring(i, i + 2), 16));
+        }
         return out;
     }
 
