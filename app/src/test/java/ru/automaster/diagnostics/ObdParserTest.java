@@ -28,7 +28,7 @@ public class ObdParserTest {
     }
     @Test public void parsesVoltage() {
         int[] d = ObdParser.pidData("41 42 38 34", 1, 0x42, 2);
-        assertEquals("14.20 В", ObdParser.formatPid(0x42, d));
+        assertEquals("14.39 В", ObdParser.formatPid(0x42, d));
     }
     @Test public void detectsSupportedPids() {
         boolean[] supported = ObdParser.supportedPids("41 00 BE 3E B8 13", 0x00);
